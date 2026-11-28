@@ -1,0 +1,22 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAdmin() { return request.auth != null && request.auth.uid == 'YOUR_ADMIN_UID'; }
+    function owns(u) { return request.auth != null && get(/databases/$(database)/documents/users/$(u)).data.uid == request.auth.uid; }
+
+    match /users/{u}   { allow read: if true; allow write: if isAdmin(); }
+    match /state/{d}   { allow read: if true; allow write: if isAdmin(); }
+    match /secret/{d}  { allow read, write: if isAdmin(); }
+    match /bets/{b} {
+      allow read: if true;
+      allow create: if owns(request.resource.data.user)
+        && b == request.resource.data.round + '_' + request.resource.data.user
+        && request.resource.data.amount is int && request.resource.data.amount > 0
+        && request.resource.data.keys().hasOnly(['round','user','amount']);
+      allow update: if isAdmin() || (owns(resource.data.user)
+        && !('cashAt' in resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cashAt']));
+      allow delete: if isAdmin();
+    }
+  }
+}
